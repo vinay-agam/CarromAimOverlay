@@ -1,0 +1,18 @@
+# Built files
+*.iml
+.gradle
+/local.properties
+/.idea
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# APK output
+app/build/
+
+# Keystore
+*.jks
+*.keystore

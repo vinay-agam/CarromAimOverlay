@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Carrom Aim Overlay</string>
+    <string name="start_overlay">Start Overlay</string>
+    <string name="stop_overlay">Stop Overlay</string>
+    <string name="grant_permission">Grant Permission</string>
+    <string name="overlay_running">Overlay is RUNNING</string>
+    <string name="overlay_stopped">Overlay is STOPPED</string>
+    <string name="perm_granted">Draw over apps: GRANTED</string>
+    <string name="perm_denied">Draw over apps: NOT GRANTED</string>
+    <string name="channel_name">Carrom Aim Overlay</string>
+    <string name="notif_title">Carrom Aim Overlay Active</string>
+    <string name="notif_text">Tutorial aim assist is running</string>
+</resources>

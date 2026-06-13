@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Floating control panel displayed over the game.
+    Positioned at top-right corner by WindowManager.
+    Contains: Lock, Close, Theme colors, Bank shot toggle, Ghost toggle.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="#CC0A0A0A"
+    android:padding="8dp"
+    android:gravity="center_horizontal">
+
+    <!-- Close button -->
+    <ImageButton
+        android:id="@+id/btnClose"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:src="@android:drawable/ic_menu_close_clear_cancel"
+        android:background="#FF1744"
+        android:tint="@android:color/white"
+        android:contentDescription="Close overlay"
+        android:layout_marginBottom="4dp"/>
+
+    <!-- Lock/Unlock button -->
+    <ImageButton
+        android:id="@+id/btnLock"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:src="@android:drawable/ic_lock_lock"
+        android:background="#37474F"
+        android:tint="@android:color/white"
+        android:contentDescription="Lock aim guide"
+        android:layout_marginBottom="8dp"/>
+
+    <!-- Divider -->
+    <View
+        android:layout_width="36dp"
+        android:layout_height="1dp"
+        android:background="#444444"
+        android:layout_marginBottom="8dp"/>
+
+    <!-- Theme: Cyan -->
+    <ImageButton
+        android:id="@+id/btnThemeCyan"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:src="@android:drawable/btn_star_big_on"
+        android:background="#00E5FF"
+        android:contentDescription="Cyan theme"
+        android:layout_marginBottom="4dp"/>
+
+    <!-- Theme: Red -->
+    <ImageButton
+        android:id="@+id/btnThemeRed"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:src="@android:drawable/btn_star_big_on"
+        android:background="#FF1744"
+        android:contentDescription="Red theme"
+        android:layout_marginBottom="4dp"/>
+
+    <!-- Theme: Green -->
+    <ImageButton
+        android:id="@+id/btnThemeGreen"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:src="@android:drawable/btn_star_big_on"
+        android:background="#00E676"
+        android:contentDescription="Green theme"
+        android:layout_marginBottom="8dp"/>
+
+    <!-- Divider -->
+    <View
+        android:layout_width="36dp"
+        android:layout_height="1dp"
+        android:background="#444444"
+        android:layout_marginBottom="8dp"/>
+
+    <!-- Toggle bank shots -->
+    <ImageButton
+        android:id="@+id/btnBankShot"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:src="@android:drawable/ic_menu_rotate"
+        android:background="#FF6D00"
+        android:tint="@android:color/white"
+        android:contentDescription="Toggle bank shots"
+        android:layout_marginBottom="4dp"/>
+
+    <!-- Toggle ghost marker -->
+    <ImageButton
+        android:id="@+id/btnGhost"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:src="@android:drawable/ic_menu_mylocation"
+        android:background="#69FF47"
+        android:tint="#000000"
+        android:contentDescription="Toggle ghost landing"
+        android:layout_marginBottom="4dp"/>
+
+</LinearLayout>
