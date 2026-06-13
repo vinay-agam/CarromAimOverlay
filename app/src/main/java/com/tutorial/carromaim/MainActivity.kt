@@ -1,11 +1,14 @@
 package com.tutorial.carromaim
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.widget.Button
 import android.widget.TextView
@@ -121,8 +124,22 @@ class MainActivity : AppCompatActivity() {
             )
             return
         }
-        // Step 3 — screen capture (shows system dialog)
-        screenCaptureLauncher.launch(projectionManager.createScreenCaptureIntent())
+        // Step 3 — show instructions BEFORE the system screen capture dialog
+        AlertDialog.Builder(this)
+            .setTitle("📱 Screen Capture Setup")
+            .setMessage(
+                "In the NEXT screen:\n\n" +
+                "✅ Select \"ENTIRE SCREEN\" (not Single App)\n" +
+                "✅ Tap \"Start now\" or \"Allow\"\n\n" +
+                "After that, the app will automatically go back to your game " +
+                "and aim lines will appear on top of Carrom Disc Pool.\n\n" +
+                "⚠ Make sure Carrom Disc Pool is already open and a match is started."
+            )
+            .setPositiveButton("Got it — Continue") { _, _ ->
+                screenCaptureLauncher.launch(projectionManager.createScreenCaptureIntent())
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun launchService(resultCode: Int, data: Intent) {
@@ -134,8 +151,15 @@ class MainActivity : AppCompatActivity() {
         isRunning = true
         btnStartStop.text = "⏹ Stop Overlay"
         btnStartStop.setBackgroundColor(getColor(R.color.colorStop))
-        tvStatus.text = "✅ Running — Open Carrom Disc Pool now\nAim lines appear automatically"
-        Toast.makeText(this, "🎱 BitAim started! Open Carrom Disc Pool.", Toast.LENGTH_SHORT).show()
+        tvStatus.text = "✅ Running — Aim lines active on Carrom"
+        tvMediaStatus.text = "✅ Screen capture: ACTIVE"
+        tvMediaStatus.setTextColor(getColor(R.color.colorGranted))
+
+        // Show a brief toast then send app to background so user is back in Carrom
+        Toast.makeText(this, "🎱 BitAim active! Going back to your game…", Toast.LENGTH_SHORT).show()
+        Handler(Looper.getMainLooper()).postDelayed({
+            moveTaskToBack(true)  // ← Auto-minimise: returns user to Carrom Disc Pool
+        }, 800L)
     }
 
     private fun stopOverlay() {
