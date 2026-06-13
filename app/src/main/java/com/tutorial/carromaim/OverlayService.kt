@@ -7,9 +7,7 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.*
 import android.view.Gravity
-import android.view.LayoutInflater
 import android.view.WindowManager
-import android.widget.ImageButton
 import androidx.core.app.NotificationCompat
 
 /**
@@ -30,7 +28,7 @@ class OverlayService : Service() {
 
     private lateinit var windowManager: WindowManager
     private var overlayView: OverlayView? = null
-    private var controlPanelView: android.view.View? = null
+    private var edgePanelView: EdgePanelView? = null
 
     private var mediaProjection: MediaProjection? = null
     private var screenCapture: ScreenCaptureManager? = null
@@ -82,9 +80,9 @@ class OverlayService : Service() {
         mediaProjection?.stop()
         processThread.quitSafely()
         overlayView?.let   { runCatching { windowManager.removeView(it) } }
-        controlPanelView?.let { runCatching { windowManager.removeView(it) } }
-        overlayView      = null
-        controlPanelView = null
+        edgePanelView?.let { runCatching { windowManager.removeView(it) } }
+        overlayView    = null
+        edgePanelView  = null
     }
 
     // ─── Setup ────────────────────────────────────────────────────────────────
@@ -100,7 +98,7 @@ class OverlayService : Service() {
         }
 
         addOverlayView()
-        addControlPanel()
+        addEdgePanel()
 
         if (resultCode != Activity.RESULT_CANCELED && resultData != null) {
             val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -163,44 +161,49 @@ class OverlayService : Service() {
         windowManager.addView(view, params)
     }
 
-    private fun addControlPanel() {
-        if (controlPanelView != null) return
-        val panel = LayoutInflater.from(this).inflate(R.layout.overlay_controls, null)
-        controlPanelView = panel
+    private fun addEdgePanel() {
+        if (edgePanelView != null) return
+        val panel = EdgePanelView(this)
+        edgePanelView = panel
 
+        // Wire up callbacks
+        panel.onStop = { stopSelf() }
+
+        panel.onResetBoard = {
+            boardDetector.reset()
+            overlayView?.post { overlayView?.updateData(null, emptyList(), emptyList()) }
+        }
+
+        panel.onToggleBankShots = { on ->
+            showBankShots = on
+            overlayView?.showBankShots = on
+            overlayView?.postInvalidate()
+        }
+
+        panel.onToggleCoinToCoin = { on ->
+            showCoinToCoin = on
+            overlayView?.showCoinToCoin = on
+            overlayView?.postInvalidate()
+        }
+
+        panel.onToggleAimLines = { on ->
+            overlayView?.visibility = if (on) android.view.View.VISIBLE else android.view.View.INVISIBLE
+        }
+
+        // Add to WindowManager — right edge, vertically centred
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            // NOT FLAG_NOT_TOUCHABLE — panel needs to receive touches
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         )
-        params.gravity = Gravity.TOP or Gravity.END
-        params.x = 16; params.y = 120
+        params.gravity = Gravity.CENTER_VERTICAL or Gravity.END
+        params.x = 0
+        params.y = 0
         windowManager.addView(panel, params)
-
-        // Close
-        panel.findViewById<ImageButton>(R.id.btnClose)?.setOnClickListener { stopSelf() }
-
-        // Bank shots toggle
-        panel.findViewById<ImageButton>(R.id.btnBankShot)?.setOnClickListener {
-            showBankShots = !showBankShots
-            overlayView?.showBankShots = showBankShots
-            overlayView?.postInvalidate()
-        }
-
-        // Coin-to-coin toggle
-        panel.findViewById<ImageButton>(R.id.btnGhost)?.setOnClickListener {
-            showCoinToCoin = !showCoinToCoin
-            overlayView?.showCoinToCoin = showCoinToCoin
-            overlayView?.postInvalidate()
-        }
-
-        // Reset board detection
-        panel.findViewById<ImageButton>(R.id.btnReset)?.setOnClickListener {
-            boardDetector.reset()
-            overlayView?.post { overlayView?.updateData(null, emptyList(), emptyList()) }
-        }
     }
 
     // ─── Notification ─────────────────────────────────────────────────────────

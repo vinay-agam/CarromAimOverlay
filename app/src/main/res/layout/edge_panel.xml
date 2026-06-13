@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Edge Panel container — the full structure that WindowManager adds.
+    Contains:
+      1. Pull-tab (small glowing handle on the right edge, always visible)
+      2. Side panel (slides in from right when tab is tapped/swiped)
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/edgePanelRoot"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content">
+
+    <!-- ══════════════════════════════════════════════
+         PULL TAB — always visible on right edge
+         ══════════════════════════════════════════════ -->
+    <LinearLayout
+        android:id="@+id/pullTab"
+        android:layout_width="22dp"
+        android:layout_height="80dp"
+        android:layout_gravity="center_vertical|end"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:background="@drawable/edge_tab_bg"
+        android:elevation="8dp">
+
+        <!-- Three horizontal grip lines -->
+        <View android:layout_width="10dp" android:layout_height="2dp"
+            android:background="#CCFFFFFF" android:layout_marginBottom="3dp"/>
+        <View android:layout_width="10dp" android:layout_height="2dp"
+            android:background="#CCFFFFFF" android:layout_marginBottom="3dp"/>
+        <View android:layout_width="10dp" android:layout_height="2dp"
+            android:background="#CCFFFFFF"/>
+    </LinearLayout>
+
+    <!-- ══════════════════════════════════════════════
+         SIDE PANEL — slides in from right
+         ══════════════════════════════════════════════ -->
+    <LinearLayout
+        android:id="@+id/sidePanel"
+        android:layout_width="200dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical|end"
+        android:layout_marginEnd="22dp"
+        android:orientation="vertical"
+        android:background="@drawable/panel_bg"
+        android:padding="14dp"
+        android:elevation="8dp"
+        android:visibility="gone">
+
+        <!-- Header -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="🎱 BitAim"
+            android:textColor="#00E5FF"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:gravity="center"
+            android:layout_marginBottom="12dp"/>
+
+        <!-- Divider -->
+        <View android:layout_width="match_parent" android:layout_height="1dp"
+            android:background="#2200E5FF" android:layout_marginBottom="12dp"/>
+
+        <!-- Bank shots toggle -->
+        <LinearLayout
+            android:id="@+id/rowBankShot"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/panel_row_bg"
+            android:padding="8dp"
+            android:layout_marginBottom="8dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="🏓 Bank Shots"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"/>
+
+            <TextView
+                android:id="@+id/tvBankState"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ON"
+                android:textColor="#00E5FF"
+                android:textSize="12sp"
+                android:textStyle="bold"/>
+        </LinearLayout>
+
+        <!-- Coin-to-coin toggle -->
+        <LinearLayout
+            android:id="@+id/rowCoinToCoin"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/panel_row_bg"
+            android:padding="8dp"
+            android:layout_marginBottom="8dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="⛓ Coin → Coin"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"/>
+
+            <TextView
+                android:id="@+id/tvCoinState"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ON"
+                android:textColor="#00E5FF"
+                android:textSize="12sp"
+                android:textStyle="bold"/>
+        </LinearLayout>
+
+        <!-- Aim lines toggle -->
+        <LinearLayout
+            android:id="@+id/rowAimLines"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/panel_row_bg"
+            android:padding="8dp"
+            android:layout_marginBottom="12dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="🎯 Aim Lines"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"/>
+
+            <TextView
+                android:id="@+id/tvAimState"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ON"
+                android:textColor="#00E5FF"
+                android:textSize="12sp"
+                android:textStyle="bold"/>
+        </LinearLayout>
+
+        <!-- Divider -->
+        <View android:layout_width="match_parent" android:layout_height="1dp"
+            android:background="#2200E5FF" android:layout_marginBottom="12dp"/>
+
+        <!-- Reset board -->
+        <TextView
+            android:id="@+id/btnPanelReset"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:text="🔄 Reset Board"
+            android:textColor="#FFD600"
+            android:textSize="13sp"
+            android:gravity="center"
+            android:background="@drawable/panel_row_bg"
+            android:layout_marginBottom="8dp"/>
+
+        <!-- Stop overlay -->
+        <TextView
+            android:id="@+id/btnPanelStop"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:text="⏹ Stop Overlay"
+            android:textColor="#FF5252"
+            android:textSize="13sp"
+            android:gravity="center"
+            android:background="@drawable/panel_row_bg"/>
+
+    </LinearLayout>
+
+</FrameLayout>
