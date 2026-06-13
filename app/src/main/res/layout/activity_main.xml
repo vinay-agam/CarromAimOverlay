@@ -18,8 +18,8 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Carrom Aim Overlay"
-        android:textSize="26sp"
+        android:text="BitAim — Carrom Overlay"
+        android:textSize="24sp"
         android:textStyle="bold"
         android:textColor="@color/textPrimary"
         android:fontFamily="sans-serif-medium"
@@ -28,10 +28,10 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Tutorial Aim Assist Tool"
-        android:textSize="14sp"
+        android:text="Auto aim lines · Ghost ball · Coin-to-coin physics"
+        android:textSize="13sp"
         android:textColor="@color/textSecondary"
-        android:layout_marginBottom="32dp"/>
+        android:layout_marginBottom="28dp"/>
 
     <!-- Permission Status Card -->
     <androidx.cardview.widget.CardView
@@ -52,31 +52,59 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="PERMISSION STATUS"
+                android:text="PERMISSIONS"
                 android:textSize="11sp"
                 android:textColor="@color/textSecondary"
                 android:letterSpacing="0.15"
-                android:layout_marginBottom="8dp"/>
+                android:layout_marginBottom="10dp"/>
 
+            <!-- Draw over apps -->
             <TextView
                 android:id="@+id/tvPermStatus"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Checking permission..."
+                android:text="Checking permission…"
                 android:textSize="14sp"
                 android:textColor="@color/colorGranted"
-                android:layout_marginBottom="12dp"/>
+                android:layout_marginBottom="8dp"/>
 
-            <Button
-                android:id="@+id/btnGrantPerm"
+            <!-- Screen capture -->
+            <TextView
+                android:id="@+id/tvMediaStatus"
                 android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:text="Grant Permission"
-                android:textColor="@color/textPrimary"
-                android:background="@color/colorAccent"
-                android:paddingStart="20dp"
-                android:paddingEnd="20dp"/>
+                android:layout_height="wrap_content"
+                android:text="⬜ Screen capture: not active"
+                android:textSize="14sp"
+                android:textColor="@color/textSecondary"
+                android:layout_marginBottom="14dp"/>
 
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnGrantPerm"
+                    android:layout_width="wrap_content"
+                    android:layout_height="44dp"
+                    android:text="Grant Overlay"
+                    android:textColor="@color/bgDark"
+                    android:background="@color/colorAccent"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:layout_marginEnd="12dp"/>
+
+                <Button
+                    android:id="@+id/btnReset"
+                    android:layout_width="wrap_content"
+                    android:layout_height="44dp"
+                    android:text="Reset Board"
+                    android:textColor="@color/textPrimary"
+                    android:background="@color/cardBg"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"/>
+
+            </LinearLayout>
         </LinearLayout>
     </androidx.cardview.widget.CardView>
 
@@ -99,7 +127,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="OVERLAY STATUS"
+                android:text="STATUS"
                 android:textSize="11sp"
                 android:textColor="@color/textSecondary"
                 android:letterSpacing="0.15"
@@ -109,8 +137,8 @@
                 android:id="@+id/tvStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="⏸ Overlay is STOPPED"
-                android:textSize="15sp"
+                android:text="⏸ Not running"
+                android:textSize="14sp"
                 android:textColor="@color/textPrimary"/>
 
         </LinearLayout>
@@ -121,19 +149,19 @@
         android:id="@+id/btnStartStop"
         android:layout_width="match_parent"
         android:layout_height="60dp"
-        android:text="▶ Start Overlay"
+        android:text="▶ Start Aim Overlay"
         android:textSize="18sp"
         android:textStyle="bold"
         android:textColor="@color/textPrimary"
         android:background="@color/colorStart"
         android:layout_marginBottom="24dp"/>
 
-    <!-- Instructions -->
+    <!-- How to use -->
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="How to use:\n1. Tap Start Overlay\n2. Open Carrom Disc Pool\n3. Drag 🟡 yellow circle = striker position\n4. Drag 🔵 blue dot = aim direction\n5. Aim lines + reflections appear automatically\n6. Use control panel (top right) to toggle features"
-        android:textSize="13sp"
+        android:text="How it works:\n1. Tap Start — grant screen capture when asked\n2. Open Carrom Disc Pool\n3. Board + coins are detected automatically\n4. Aim lines, ghost balls and bank shots appear\n5. Control panel (top-right) toggles features\n\n⚠ For practice only — not for ranked play"
+        android:textSize="12sp"
         android:textColor="@color/textSecondary"
         android:lineSpacingExtra="4dp"
         android:background="@color/cardBg"

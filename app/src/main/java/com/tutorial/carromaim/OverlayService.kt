@@ -1,73 +1,151 @@
 package com.tutorial.carromaim
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.app.Service
+import android.app.*
 import android.content.Intent
 import android.graphics.PixelFormat
-import android.os.Build
-import android.os.IBinder
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.*
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.WindowManager
 import android.widget.ImageButton
-import android.widget.LinearLayout
 import androidx.core.app.NotificationCompat
 
 /**
- * OverlayService — Foreground service that manages the overlay window.
- *
- * Responsibilities:
- * - Starts as a foreground service with a notification
- * - Adds OverlayView (aim lines) to WindowManager
- * - Adds floating control panel to WindowManager
- * - Handles stop/settings commands from notification or control panel
+ * OverlayService — Foreground service that:
+ *  1. Creates the transparent OverlayView on WindowManager
+ *  2. Starts ScreenCaptureManager (MediaProjection) to get live frames
+ *  3. Feeds frames through BoardDetector → CoinDetector → PhysicsEngine
+ *  4. Pushes results to OverlayView for real-time drawing
  */
 class OverlayService : Service() {
 
     companion object {
-        const val ACTION_STOP = "ACTION_STOP_OVERLAY"
-        const val ACTION_TOGGLE_LOCK = "ACTION_TOGGLE_LOCK"
-        const val NOTIFICATION_ID = 101
-        const val CHANNEL_ID = "carrom_overlay_channel"
+        const val ACTION_STOP             = "ACTION_STOP_OVERLAY"
+        const val ACTION_RESET_DETECTION  = "ACTION_RESET_DETECTION"
+        const val NOTIFICATION_ID         = 101
+        const val CHANNEL_ID              = "carrom_bitaim_ch"
     }
 
     private lateinit var windowManager: WindowManager
     private var overlayView: OverlayView? = null
     private var controlPanelView: android.view.View? = null
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    private var mediaProjection: MediaProjection? = null
+    private var screenCapture: ScreenCaptureManager? = null
+
+    private val boardDetector  = BoardDetector()
+    private val coinDetector   = CoinDetector()
+    private val physicsEngine  = PhysicsEngine()
+
+    // Processing thread (keeps heavy work off the UI thread)
+    private val processThread  = HandlerThread("BitAimProcess")
+    private lateinit var processHandler: Handler
+
+    private var showBankShots  = true
+    private var showCoinToCoin = true
+
+    // ─── Lifecycle ────────────────────────────────────────────────────────────
 
     override fun onCreate() {
         super.onCreate()
+        processThread.start()
+        processHandler = Handler(processThread.looper)
+
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
-        addOverlayView()
-        addControlPanel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> stopSelf()
-            ACTION_TOGGLE_LOCK -> overlayView?.toggleLock()
+
+            ACTION_RESET_DETECTION -> {
+                boardDetector.reset()
+                overlayView?.post {
+                    overlayView?.updateData(null, emptyList(), emptyList())
+                }
+            }
+
+            else -> handleStart(intent)
         }
         return START_STICKY
     }
 
+    override fun onBind(intent: Intent?) = null
+
     override fun onDestroy() {
         super.onDestroy()
-        overlayView?.let { windowManager.removeView(it) }
-        controlPanelView?.let { windowManager.removeView(it) }
-        overlayView = null
+        screenCapture?.stop()
+        mediaProjection?.stop()
+        processThread.quitSafely()
+        overlayView?.let   { runCatching { windowManager.removeView(it) } }
+        controlPanelView?.let { runCatching { windowManager.removeView(it) } }
+        overlayView      = null
         controlPanelView = null
     }
 
-    // ─── Overlay Setup ────────────────────────────────────────────────────────
+    // ─── Setup ────────────────────────────────────────────────────────────────
+
+    private fun handleStart(intent: Intent?) {
+        val resultCode = intent?.getIntExtra(MainActivity.EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
+            ?: Activity.RESULT_CANCELED
+        val resultData: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent?.getParcelableExtra(MainActivity.EXTRA_RESULT_DATA, Intent::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent?.getParcelableExtra(MainActivity.EXTRA_RESULT_DATA)
+        }
+
+        addOverlayView()
+        addControlPanel()
+
+        if (resultCode != Activity.RESULT_CANCELED && resultData != null) {
+            val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            mediaProjection = mgr.getMediaProjection(resultCode, resultData)
+            mediaProjection?.let { startCapture(it) }
+        }
+    }
+
+    private fun startCapture(projection: MediaProjection) {
+        screenCapture = ScreenCaptureManager(this, projection) { bitmap ->
+            // Called on capture thread at ~12 FPS
+            processHandler.post { processFrame(bitmap) }
+        }
+        screenCapture?.start()
+    }
+
+    // ─── Frame Processing Pipeline ────────────────────────────────────────────
+
+    private fun processFrame(bitmap: android.graphics.Bitmap) {
+        try {
+            val board = boardDetector.detect(bitmap)
+            if (board != null) {
+                val allCoins = coinDetector.detect(bitmap, board)
+                val striker  = allCoins.find { it.type == CoinDetector.CoinType.STRIKER }
+                val targets  = allCoins.filter { it.type != CoinDetector.CoinType.STRIKER }
+                val paths    = physicsEngine.calculate(striker, targets, board)
+
+                overlayView?.post {
+                    overlayView?.updateData(board, allCoins, paths)
+                }
+            } else {
+                overlayView?.post {
+                    overlayView?.isDetecting = true
+                    overlayView?.postInvalidate()
+                }
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    // ─── Overlay Views ────────────────────────────────────────────────────────
 
     private fun addOverlayView() {
+        if (overlayView != null) return
         val view = OverlayView(this)
         overlayView = view
 
@@ -75,24 +153,21 @@ class OverlayService : Service() {
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            // FLAG_NOT_FOCUSABLE: passes touch through when not interacting
-            // FLAG_LAYOUT_IN_SCREEN: full screen including status bar
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         )
         params.gravity = Gravity.TOP or Gravity.START
-
         windowManager.addView(view, params)
     }
 
     private fun addControlPanel() {
-        val inflater = LayoutInflater.from(this)
-        val controlView = inflater.inflate(R.layout.overlay_controls, null)
-        controlPanelView = controlView
+        if (controlPanelView != null) return
+        val panel = LayoutInflater.from(this).inflate(R.layout.overlay_controls, null)
+        controlPanelView = panel
 
-        // Control panel params — small floating panel top right
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -101,82 +176,58 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         )
         params.gravity = Gravity.TOP or Gravity.END
-        params.x = 16
-        params.y = 120
+        params.x = 16; params.y = 120
+        windowManager.addView(panel, params)
 
-        windowManager.addView(controlView, params)
+        // Close
+        panel.findViewById<ImageButton>(R.id.btnClose)?.setOnClickListener { stopSelf() }
 
-        // Wire up control buttons
-        controlView.findViewById<ImageButton>(R.id.btnLock)?.setOnClickListener {
-            overlayView?.toggleLock()
+        // Bank shots toggle
+        panel.findViewById<ImageButton>(R.id.btnBankShot)?.setOnClickListener {
+            showBankShots = !showBankShots
+            overlayView?.showBankShots = showBankShots
+            overlayView?.postInvalidate()
         }
 
-        controlView.findViewById<ImageButton>(R.id.btnClose)?.setOnClickListener {
-            stopSelf()
+        // Coin-to-coin toggle
+        panel.findViewById<ImageButton>(R.id.btnGhost)?.setOnClickListener {
+            showCoinToCoin = !showCoinToCoin
+            overlayView?.showCoinToCoin = showCoinToCoin
+            overlayView?.postInvalidate()
         }
 
-        controlView.findViewById<ImageButton>(R.id.btnThemeCyan)?.setOnClickListener {
-            overlayView?.setTheme(OverlayView.OverlayTheme.CYAN)
-        }
-
-        controlView.findViewById<ImageButton>(R.id.btnThemeRed)?.setOnClickListener {
-            overlayView?.setTheme(OverlayView.OverlayTheme.RED)
-        }
-
-        controlView.findViewById<ImageButton>(R.id.btnThemeGreen)?.setOnClickListener {
-            overlayView?.setTheme(OverlayView.OverlayTheme.GREEN)
-        }
-
-        controlView.findViewById<ImageButton>(R.id.btnBankShot)?.setOnClickListener {
-            overlayView?.let { v ->
-                v.showBankShots = !v.showBankShots
-                v.invalidate()
-            }
-        }
-
-        controlView.findViewById<ImageButton>(R.id.btnGhost)?.setOnClickListener {
-            overlayView?.let { v ->
-                v.showGhost = !v.showGhost
-                v.invalidate()
-            }
+        // Reset board detection
+        panel.findViewById<ImageButton>(R.id.btnReset)?.setOnClickListener {
+            boardDetector.reset()
+            overlayView?.post { overlayView?.updateData(null, emptyList(), emptyList()) }
         }
     }
 
     // ─── Notification ─────────────────────────────────────────────────────────
 
     private fun createNotificationChannel() {
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "Carrom Aim Overlay",
-            NotificationManager.IMPORTANCE_LOW
-        ).apply {
-            description = "Tutorial aim assist overlay is running"
-        }
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(channel)
+        val ch = NotificationChannel(CHANNEL_ID, "BitAim Carrom Overlay", NotificationManager.IMPORTANCE_LOW)
+            .apply { description = "Auto aim lines for Carrom Disc Pool" }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
     }
 
     private fun buildNotification(): Notification {
-        val stopIntent = Intent(this, OverlayService::class.java).apply {
-            action = ACTION_STOP
-        }
-        val stopPending = PendingIntent.getService(
-            this, 0, stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val stopPi = PendingIntent.getService(
+            this, 0,
+            Intent(this, OverlayService::class.java).apply { action = ACTION_STOP },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-
-        val openIntent = Intent(this, MainActivity::class.java)
-        val openPending = PendingIntent.getActivity(
-            this, 0, openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val openPi = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("🎱 Carrom Aim Overlay Active")
-            .setContentText("Tutorial aim assist is running. Tap to open settings.")
+            .setContentTitle("🎱 BitAim — Carrom Aim Assist")
+            .setContentText("Detecting board & coins automatically…")
             .setSmallIcon(android.R.drawable.ic_menu_view)
-            .setContentIntent(openPending)
-            .addAction(android.R.drawable.ic_delete, "Stop", stopPending)
+            .setContentIntent(openPi)
+            .addAction(android.R.drawable.ic_delete, "Stop", stopPi)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()

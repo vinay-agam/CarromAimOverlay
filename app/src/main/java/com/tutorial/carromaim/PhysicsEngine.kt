@@ -1,194 +1,212 @@
 package com.tutorial.carromaim
 
+import android.graphics.PointF
+import android.graphics.RectF
 import kotlin.math.*
 
 /**
- * PhysicsEngine — Calculates carrom coin trajectories and wall reflections.
- *
- * Uses vector math to simulate:
- * - Straight-line shot trajectory
- * - Angle of incidence = angle of reflection for wall bounces
- * - Up to 3 bank shots
+ * PhysicsEngine — Calculates all possible aim paths:
+ *  - Direct shots (striker → ghost ball → coin → pocket)
+ *  - 1-wall bank shots (striker bounces off wall, then hits coin)
+ *  - Coin-to-coin (striker hits A, A deflects B into pocket)
  */
-object PhysicsEngine {
+class PhysicsEngine {
 
-    data class Vector2(val x: Float, val y: Float) {
-        operator fun plus(other: Vector2) = Vector2(x + other.x, y + other.y)
-        operator fun minus(other: Vector2) = Vector2(x - other.x, y - other.y)
-        operator fun times(scalar: Float) = Vector2(x * scalar, y * scalar)
-        fun length() = sqrt(x * x + y * y)
-        fun normalized(): Vector2 {
-            val len = length()
-            return if (len > 0) Vector2(x / len, y / len) else Vector2(0f, 0f)
-        }
-        fun dot(other: Vector2) = x * other.x + y * other.y
-    }
+    enum class ShotType { DIRECT, BANK, COIN_TO_COIN }
 
-    data class TrajectorySegment(
-        val start: Vector2,
-        val end: Vector2,
-        val isBankShot: Boolean = false
+    data class AimPath(
+        val strikerPos: PointF,
+        val ghostBallPos: PointF?,
+        val targetCoin: CoinDetector.CoinInfo?,
+        val path: List<PointF>,
+        val coinExitPath: List<PointF>?,
+        val pocketTarget: PointF?,
+        val shotType: ShotType,
+        val priority: Float
     )
 
-    /**
-     * Calculate the full trajectory from a starting point in a given direction.
-     *
-     * @param startX         Starting X (striker position)
-     * @param startY         Starting Y (striker position)
-     * @param angleDegrees   Aim angle in degrees (0 = right, 90 = down)
-     * @param boardLeft      Left boundary of carrom board
-     * @param boardTop       Top boundary of carrom board
-     * @param boardRight     Right boundary of carrom board
-     * @param boardBottom    Bottom boundary of carrom board
-     * @param maxBounces     Maximum number of wall reflections (default 3)
-     * @param maxLength      Maximum total line length to draw
-     *
-     * @return List of trajectory segments
-     */
-    fun calculateTrajectory(
-        startX: Float,
-        startY: Float,
-        angleDegrees: Float,
-        boardLeft: Float,
-        boardTop: Float,
-        boardRight: Float,
-        boardBottom: Float,
-        maxBounces: Int = 3,
-        maxLength: Float = 3000f
-    ): List<TrajectorySegment> {
+    fun calculate(
+        striker: CoinDetector.CoinInfo?,
+        coins: List<CoinDetector.CoinInfo>,
+        board: BoardDetector.BoardBounds
+    ): List<AimPath> {
+        striker ?: return emptyList()
+        val results = mutableListOf<AimPath>()
+        val pockets = board.pockets
 
-        val segments = mutableListOf<TrajectorySegment>()
-        val angleRad = Math.toRadians(angleDegrees.toDouble()).toFloat()
-
-        var currentPos = Vector2(startX, startY)
-        var direction = Vector2(cos(angleRad), sin(angleRad)).normalized()
-        var remainingLength = maxLength
-        var bounces = 0
-
-        while (remainingLength > 0 && bounces <= maxBounces) {
-            // Find the next wall collision
-            val collision = findWallCollision(
-                currentPos, direction,
-                boardLeft, boardTop, boardRight, boardBottom
-            )
-
-            val segmentLength = minOf((collision.second - currentPos).length(), remainingLength)
-            val endPos = currentPos + direction * segmentLength
-
-            segments.add(
-                TrajectorySegment(
-                    start = currentPos,
-                    end = endPos,
-                    isBankShot = bounces > 0
-                )
-            )
-
-            remainingLength -= segmentLength
-
-            if ((collision.second - currentPos).length() > segmentLength) {
-                // Didn't reach the wall
-                break
+        for (coin in coins) {
+            if (coin.type == CoinDetector.CoinType.STRIKER) continue
+            for (pocket in pockets) {
+                // Direct shot
+                directShot(striker, coin, pocket)?.let { results += it }
+                // Bank shot
+                results += bankShots(striker, coin, pocket, board.rect)
             }
-
-            // Reflect direction off the wall
-            direction = reflectDirection(direction, collision.first)
-            currentPos = collision.second
-            bounces++
         }
 
-        return segments
+        // Coin-to-coin
+        for (a in coins) {
+            if (a.type == CoinDetector.CoinType.STRIKER) continue
+            for (b in coins) {
+                if (b === a || b.type == CoinDetector.CoinType.STRIKER) continue
+                for (pocket in pockets) {
+                    coinToCoin(striker, a, b, pocket)?.let { results += it }
+                }
+            }
+        }
+
+        return results.sortedByDescending { it.priority }.take(15)
     }
 
-    /**
-     * Find the first wall the ray hits.
-     * Returns (wallNormal, hitPoint)
-     */
-    private fun findWallCollision(
-        pos: Vector2,
-        dir: Vector2,
-        left: Float, top: Float, right: Float, bottom: Float
-    ): Pair<Vector2, Vector2> {
+    // ── Direct Shot ──────────────────────────────────────────────────────────
 
-        var minT = Float.MAX_VALUE
-        var hitNormal = Vector2(0f, -1f)
+    private fun directShot(
+        striker: CoinDetector.CoinInfo,
+        coin: CoinDetector.CoinInfo,
+        pocket: PointF
+    ): AimPath? {
+        val ghost = ghostBall(coin.position, pocket, striker.radius, coin.radius) ?: return null
+        val priority = distancePriority(striker.position, ghost) *
+                       (if (coin.type == CoinDetector.CoinType.QUEEN) 1.5f else 1.0f)
+        return AimPath(
+            strikerPos   = striker.position,
+            ghostBallPos = ghost,
+            targetCoin   = coin,
+            path         = listOf(striker.position, ghost, coin.position, pocket),
+            coinExitPath = listOf(coin.position, pocket),
+            pocketTarget = pocket,
+            shotType     = ShotType.DIRECT,
+            priority     = priority
+        )
+    }
 
-        // Check each wall: left, right, top, bottom
-        val walls = listOf(
-            Triple(left, Vector2(1f, 0f), true),   // Left wall, normal points right
-            Triple(right, Vector2(-1f, 0f), true),  // Right wall, normal points left
-            Triple(top, Vector2(0f, 1f), false),    // Top wall, normal points down
-            Triple(bottom, Vector2(0f, -1f), false) // Bottom wall, normal points up
+    // ── Bank Shot ────────────────────────────────────────────────────────────
+
+    private fun bankShots(
+        striker: CoinDetector.CoinInfo,
+        coin: CoinDetector.CoinInfo,
+        pocket: PointF,
+        board: RectF
+    ): List<AimPath> {
+        val ghost = ghostBall(coin.position, pocket, striker.radius, coin.radius)
+            ?: return emptyList()
+        val results = mutableListOf<AimPath>()
+
+        // Mirror ghost position across each wall to find bank entry point
+        val mirrors = listOf(
+            PointF(2 * board.left  - ghost.x, ghost.y),   // left wall
+            PointF(2 * board.right - ghost.x, ghost.y),   // right wall
+            PointF(ghost.x, 2 * board.top    - ghost.y),  // top wall
+            PointF(ghost.x, 2 * board.bottom - ghost.y)   // bottom wall
+        )
+        val wallNormals = listOf(
+            floatArrayOf(board.left,  0f, board.left,  board.bottom - board.top),   // left
+            floatArrayOf(board.right, 0f, board.right, board.bottom - board.top),   // right
+            floatArrayOf(0f, board.top,    board.right - board.left, board.top),    // top
+            floatArrayOf(0f, board.bottom, board.right - board.left, board.bottom)  // bottom
         )
 
-        for ((wallVal, normal, isVertical) in walls) {
-            val t: Float
-            if (isVertical) {
-                if (abs(dir.x) < 0.0001f) continue
-                t = (wallVal - pos.x) / dir.x
-            } else {
-                if (abs(dir.y) < 0.0001f) continue
-                t = (wallVal - pos.y) / dir.y
+        mirrors.forEachIndexed { i, mirror ->
+            // Bounce = intersection of (striker → mirror) with the wall
+            val wallStart: PointF
+            val wallEnd: PointF
+            when (i) {
+                0 -> { wallStart = PointF(board.left,  board.top); wallEnd = PointF(board.left,  board.bottom) }
+                1 -> { wallStart = PointF(board.right, board.top); wallEnd = PointF(board.right, board.bottom) }
+                2 -> { wallStart = PointF(board.left,  board.top); wallEnd = PointF(board.right, board.top)    }
+                else -> { wallStart = PointF(board.left, board.bottom); wallEnd = PointF(board.right, board.bottom) }
             }
 
-            if (t > 0.001f && t < minT) {
-                minT = t
-                hitNormal = normal
-            }
+            val bounce = lineSegmentIntersect(striker.position, mirror, wallStart, wallEnd)
+                ?: return@forEachIndexed
+
+            val path = listOf(striker.position, bounce, ghost, coin.position, pocket)
+            results += AimPath(
+                strikerPos   = striker.position,
+                ghostBallPos = ghost,
+                targetCoin   = coin,
+                path         = path,
+                coinExitPath = listOf(coin.position, pocket),
+                pocketTarget = pocket,
+                shotType     = ShotType.BANK,
+                priority     = distancePriority(striker.position, ghost) * 0.6f
+            )
         }
-
-        val hitPoint = if (minT == Float.MAX_VALUE) {
-            pos + dir * 2000f
-        } else {
-            pos + dir * minT
-        }
-
-        return Pair(hitNormal, hitPoint)
+        return results
     }
 
-    /**
-     * Reflect a direction vector off a wall with the given normal.
-     * Formula: r = d - 2*(d·n)*n
-     */
-    private fun reflectDirection(direction: Vector2, normal: Vector2): Vector2 {
-        val dot = direction.dot(normal)
-        return Vector2(
-            direction.x - 2 * dot * normal.x,
-            direction.y - 2 * dot * normal.y
-        ).normalized()
-    }
+    // ── Coin-to-Coin ─────────────────────────────────────────────────────────
 
-    /**
-     * Calculate the angle (in degrees) between two points.
-     * Used to show the current aim angle indicator.
-     */
-    fun angleBetweenPoints(x1: Float, y1: Float, x2: Float, y2: Float): Float {
-        val angle = Math.toDegrees(atan2((y2 - y1).toDouble(), (x2 - x1).toDouble())).toFloat()
-        return (angle + 360) % 360
-    }
+    private fun coinToCoin(
+        striker: CoinDetector.CoinInfo,
+        coinA: CoinDetector.CoinInfo,
+        coinB: CoinDetector.CoinInfo,
+        pocket: PointF
+    ): AimPath? {
+        // For coinA to send coinB toward pocket, compute ghost on coinA
+        val ghostA = ghostBall(coinA.position, coinB.position, striker.radius, coinA.radius)
+            ?: return null
 
-    /**
-     * Calculate where a coin will land after being struck from strikerPos
-     * in the direction of targetPos.
-     *
-     * Returns the predicted landing position for ghost overlay.
-     */
-    fun predictCoinLanding(
-        strikerX: Float,
-        strikerY: Float,
-        targetX: Float,
-        targetY: Float,
-        boardLeft: Float,
-        boardTop: Float,
-        boardRight: Float,
-        boardBottom: Float
-    ): Vector2 {
-        val angle = angleBetweenPoints(strikerX, strikerY, targetX, targetY)
-        val segments = calculateTrajectory(
-            targetX, targetY, angle,
-            boardLeft, boardTop, boardRight, boardBottom,
-            maxBounces = 1,
-            maxLength = 800f
+        // Check that the striker→ghostA direction roughly matches coinA→coinB
+        val aimDirX = coinA.position.x - ghostA.x
+        val aimDirY = coinA.position.y - ghostA.y
+        val aimLen  = sqrt(aimDirX * aimDirX + aimDirY * aimDirY)
+
+        val wantDirX = coinB.position.x - coinA.position.x
+        val wantDirY = coinB.position.y - coinA.position.y
+        val wantLen  = sqrt(wantDirX * wantDirX + wantDirY * wantDirY)
+
+        if (aimLen < 0.001f || wantLen < 0.001f) return null
+        val dot = (aimDirX / aimLen) * (wantDirX / wantLen) + (aimDirY / aimLen) * (wantDirY / wantLen)
+        if (dot < 0.65f) return null  // directions don't match
+
+        val path = listOf(striker.position, ghostA, coinA.position, coinB.position, pocket)
+        return AimPath(
+            strikerPos   = striker.position,
+            ghostBallPos = ghostA,
+            targetCoin   = coinA,
+            path         = path,
+            coinExitPath = listOf(coinA.position, coinB.position, pocket),
+            pocketTarget = pocket,
+            shotType     = ShotType.COIN_TO_COIN,
+            priority     = distancePriority(striker.position, ghostA) * 0.45f
         )
-        return segments.lastOrNull()?.end ?: Vector2(targetX, targetY)
+    }
+
+    // ── Geometry Helpers ─────────────────────────────────────────────────────
+
+    /**
+     * Ghost ball: where striker center must be to push [coin] toward [pocket].
+     * Offset = strikerRadius + coinRadius along the coin→pocket direction (reversed).
+     */
+    private fun ghostBall(coinPos: PointF, pocket: PointF, strikerR: Float, coinR: Float): PointF? {
+        val dx = pocket.x - coinPos.x
+        val dy = pocket.y - coinPos.y
+        val d  = sqrt(dx * dx + dy * dy)
+        if (d < 0.001f) return null
+        val off = strikerR + coinR
+        return PointF(coinPos.x - dx / d * off, coinPos.y - dy / d * off)
+    }
+
+    /** Score: shorter distance to ghost ball = higher priority */
+    private fun distancePriority(from: PointF, to: PointF): Float {
+        val dx = to.x - from.x; val dy = to.y - from.y
+        val d  = sqrt(dx * dx + dy * dy)
+        return 1f / (1f + d / 200f)
+    }
+
+    /**
+     * Intersection of line segment (p1→p2) with segment (p3→p4).
+     * Returns the intersection point if within both segments, else null.
+     */
+    private fun lineSegmentIntersect(p1: PointF, p2: PointF, p3: PointF, p4: PointF): PointF? {
+        val d1x = p2.x - p1.x; val d1y = p2.y - p1.y
+        val d2x = p4.x - p3.x; val d2y = p4.y - p3.y
+        val denom = d1x * d2y - d1y * d2x
+        if (abs(denom) < 0.001f) return null
+        val t = ((p3.x - p1.x) * d2y - (p3.y - p1.y) * d2x) / denom
+        val u = ((p3.x - p1.x) * d1y - (p3.y - p1.y) * d1x) / denom
+        if (t < 0f || t > 1f || u < 0f || u > 1f) return null
+        return PointF(p1.x + t * d1x, p1.y + t * d1y)
     }
 }

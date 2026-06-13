@@ -1,16 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Required to draw over other apps -->
+    <!-- Draw over other apps (overlay) -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
-    <!-- Required for foreground service (Android 9+) -->
+    <!-- Foreground service (Android 9+) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
 
-    <!-- Required for special use foreground service (Android 14+) -->
+    <!-- MediaProjection foreground service type (Android 14+) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+
+    <!-- Special-use foreground service type (Android 14+) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
-    <!-- Post notifications for foreground service (Android 13+) -->
+    <!-- Post notifications for the persistent foreground service (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
@@ -32,14 +35,18 @@
             </intent-filter>
         </activity>
 
-        <!-- Overlay foreground service -->
+        <!--
+            OverlayService runs as a foreground service with TWO types:
+              - mediaProjection : required to use MediaProjection for screen capture
+              - specialUse      : required for the SYSTEM_ALERT_WINDOW overlay
+        -->
         <service
             android:name=".OverlayService"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:foregroundServiceType="mediaProjection|specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="explain_reason_for_special_use" />
+                android:value="carrom_aim_overlay" />
         </service>
 
     </application>
